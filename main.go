@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 )
 
@@ -51,13 +52,27 @@ func handlerChirp(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, 400, "Chirp is too long")
 	} else {
 		type ValidChirp struct {
-			Valid bool `json:"valid"`
+			Body string `json:"cleaned_body"`
 		}
 		validChirp := ValidChirp{
-			Valid: true,
+			Body: filterDumbWords(params.Body),
 		}
 		respondWithJSON(w, 200, validChirp)
 	}
+}
+
+func filterDumbWords(original string) string {
+	dumbWords := []string{"kerfuffle", "sharbert", "fornax"}
+	orgWords := strings.Split(original, " ")
+
+	for i, oWord := range orgWords {
+		for _, dw := range dumbWords {
+			if strings.EqualFold(oWord, dw) {
+				orgWords[i] = "****"
+			}
+		}
+	}
+	return strings.Join(orgWords, " ")
 }
 
 func respondWithJSON(w http.ResponseWriter, code int, payload any) {
