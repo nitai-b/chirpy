@@ -19,9 +19,11 @@ func main() {
 	var cfg apiConfig
 
 	mux.Handle("/app/", cfg.middlewareMetricsInc(http.StripPrefix("/app/", http.FileServer(http.Dir(".")))))
+
 	mux.HandleFunc("GET /api/healthz", handlerHealth)
-	mux.HandleFunc("GET /api/metrics", cfg.handlerMetrics)
-	mux.HandleFunc("POST /api/reset", cfg.handlerResetMetrics)
+
+	mux.HandleFunc("POST /admin/reset", cfg.handlerResetMetrics)
+	mux.HandleFunc("GET /admin/metrics", cfg.handlerMetrics)
 
 	err := httpServer.ListenAndServe()
 	if err != nil {
@@ -40,10 +42,12 @@ func handlerHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (cfg *apiConfig) handlerMetrics(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 
-	_, err := w.Write([]byte("Hits: " + strconv.Itoa(int(cfg.fileServerHits.Load()))))
+	html := fmt.Sprintf(`<html> <body> <h1>Welcome, Chirpy Admin</h1> <p>Chirpy has been visited %d times!</p> </body> </html>`, int(cfg.fileServerHits.Load()))
+
+	_, err := w.Write([]byte(html))
 	if err != nil {
 		fmt.Printf("error: %v", err)
 	}
