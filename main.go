@@ -56,11 +56,11 @@ func handlerChirp(w http.ResponseWriter, r *http.Request) {
 		validChirp := ValidChirp{
 			Valid: true,
 		}
-		respondWithJson(w, 200, validChirp)
+		respondWithJSON(w, 200, validChirp)
 	}
 }
 
-func respondWithJson(w http.ResponseWriter, code int, payload interface{}) {
+func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	dat, err := json.Marshal(payload)
 	if err != nil {
 		log.Printf("Error marshalling JSON: %s", err)
@@ -69,7 +69,10 @@ func respondWithJson(w http.ResponseWriter, code int, payload interface{}) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	w.Write(dat)
+	_, err = w.Write(dat)
+	if err != nil {
+		fmt.Printf("error writing data to response: %s", err)
+	}
 }
 
 func respondWithError(w http.ResponseWriter, code int, msg string) {
@@ -87,7 +90,10 @@ func respondWithError(w http.ResponseWriter, code int, msg string) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	w.Write(dat)
+	_, err = w.Write(dat)
+	if err != nil {
+		fmt.Printf("error writing data to response: %s", err)
+	}
 }
 
 func handlerHealth(w http.ResponseWriter, r *http.Request) {
