@@ -39,7 +39,7 @@ func main() {
 
 	httpServer := http.Server{
 		Handler: mux,
-		Addr:    ":8080",
+		Addr:    "localhost:8080",
 	}
 
 	var cfg apiConfig
