@@ -1,16 +1,40 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/joho/godotenv"
+	"github.com/nitai-b/chirpy/internal/database"
+
+	_ "github.com/lib/pq"
 )
 
+type apiConfig struct {
+	fileServerHits atomic.Int32
+	dbQueries      *database.Queries
+}
+
 func main() {
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatalf("cannot get env variables: %v", err)
+	}
+
+	dbURL := os.Getenv("DB_URL")
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		log.Fatalf("db connection error: %v", err)
+	}
+	dbQueries := database.New(db)
+
 	mux := http.NewServeMux()
 
 	httpServer := http.Server{
@@ -19,8 +43,9 @@ func main() {
 	}
 
 	var cfg apiConfig
+	cfg.dbQueries = dbQueries
 
-	mux.Handle("/app/", cfg.middlewareMetricsInc(http.StripPrefix("/app/", http.FileServer(http.Dir(".")))))
+	mux.Handle("/app/", cfg.middlewareMetricsInc(http.StripPrefix("/app/", http.FileServer(http.Dir("public")))))
 
 	mux.HandleFunc("GET /api/healthz", handlerHealth)
 	mux.HandleFunc("POST /api/validate_chirp", handlerChirp)
@@ -28,7 +53,7 @@ func main() {
 	mux.HandleFunc("POST /admin/reset", cfg.handlerResetMetrics)
 	mux.HandleFunc("GET /admin/metrics", cfg.handlerMetrics)
 
-	err := httpServer.ListenAndServe()
+	err = httpServer.ListenAndServe()
 	if err != nil {
 		log.Fatalf("server error: %v", err)
 	}
@@ -143,10 +168,6 @@ func (cfg *apiConfig) handlerResetMetrics(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		fmt.Printf("error: %v", err)
 	}
-}
-
-type apiConfig struct {
-	fileServerHits atomic.Int32
 }
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
