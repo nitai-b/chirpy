@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
+	"uuid"
 
 	"github.com/joho/godotenv"
 	"github.com/nitai-b/chirpy/internal/database"
@@ -20,6 +22,14 @@ import (
 type apiConfig struct {
 	fileServerHits atomic.Int32
 	dbQueries      *database.Queries
+	platform       string
+}
+
+type User struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Email     string    `json:"email"`
 }
 
 func main() {
@@ -44,11 +54,13 @@ func main() {
 
 	var cfg apiConfig
 	cfg.dbQueries = dbQueries
+	cfg.platform = os.Getenv("PLATFORM")
 
 	mux.Handle("/app/", cfg.middlewareMetricsInc(http.StripPrefix("/app/", http.FileServer(http.Dir("public")))))
 
 	mux.HandleFunc("GET /api/healthz", handlerHealth)
 	mux.HandleFunc("POST /api/validate_chirp", handlerChirp)
+	mux.HandleFunc("POST /api/users", cfg.handlerUsers)
 
 	mux.HandleFunc("POST /admin/reset", cfg.handlerResetMetrics)
 	mux.HandleFunc("GET /admin/metrics", cfg.handlerMetrics)
@@ -57,6 +69,37 @@ func main() {
 	if err != nil {
 		log.Fatalf("server error: %v", err)
 	}
+}
+
+func (c *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
+	type parameters struct {
+		Email string `json:"email"`
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	err := decoder.Decode(&params)
+	if err != nil {
+		log.Printf("Error decoding parameters: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error decoding parameters")
+		return
+	}
+
+	dbUser, err := c.dbQueries.CreateUser(r.Context(), params.Email)
+	if err != nil {
+		log.Printf("Error creating user: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error creating user")
+		return
+	}
+
+	jsonUser := User{
+		ID:        uuid.UUID(dbUser.ID),
+		CreatedAt: dbUser.CreatedAt,
+		UpdatedAt: dbUser.UpdatedAt,
+		Email:     dbUser.Email,
+	}
+
+	respondWithJSON(w, http.StatusCreated, jsonUser)
 }
 
 func handlerChirp(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +112,7 @@ func handlerChirp(w http.ResponseWriter, r *http.Request) {
 	err := decoder.Decode(&params)
 	if err != nil {
 		log.Printf("Error decoding parameters: %s", err)
-		respondWithError(w, 500, "Error Decoding parameters")
+		respondWithError(w, 500, "Error decoding parameters")
 		return
 	}
 
@@ -160,13 +203,23 @@ func (cfg *apiConfig) handlerMetrics(w http.ResponseWriter, r *http.Request) {
 
 func (cfg *apiConfig) handlerResetMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
 
-	cfg.fileServerHits.Store(0)
+	// also deleting users
+	if cfg.platform == "dev" {
+		err := cfg.dbQueries.DeleteAllUsers(r.Context())
+		if err != nil {
+			fmt.Printf("error: %v", err)
+			respondWithError(w, http.StatusInternalServerError, "can't delete users")
+			return
+		}
 
-	_, err := w.Write([]byte("Hits: " + strconv.Itoa(int(cfg.fileServerHits.Load()))))
-	if err != nil {
-		fmt.Printf("error: %v", err)
+		cfg.fileServerHits.Store(0)
+		_, err = w.Write([]byte("Hits: " + strconv.Itoa(int(cfg.fileServerHits.Load()))))
+		if err != nil {
+			fmt.Printf("error: %v", err)
+		}
+	} else {
+		w.WriteHeader(http.StatusForbidden)
 	}
 }
 
