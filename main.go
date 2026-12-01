@@ -71,7 +71,7 @@ func main() {
 	}
 }
 
-func (c *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
+func (cfg *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
 		Email string `json:"email"`
 	}
@@ -85,7 +85,7 @@ func (c *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dbUser, err := c.dbQueries.CreateUser(r.Context(), params.Email)
+	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), params.Email)
 	if err != nil {
 		log.Printf("Error creating user: %s", err)
 		respondWithError(w, http.StatusInternalServerError, "Error creating user")
