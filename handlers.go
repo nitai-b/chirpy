@@ -6,12 +6,16 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"uuid"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/nitai-b/chirpy/internal/database"
 )
 
 func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Body string `json:"body"`
+		Body   string    `json:"body"`
+		UserID uuid.UUID `json:"user_id"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
@@ -25,15 +29,45 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 
 	if len(params.Body) > 140 {
 		respondWithError(w, 400, "Chirp is too long")
-	} else {
-		type ValidChirp struct {
-			Body string `json:"cleaned_body"`
-		}
-		validChirp := ValidChirp{
-			Body: filterDumbWords(params.Body),
-		}
-		respondWithJSON(w, 200, validChirp)
+		return
 	}
+
+	type ValidChirp struct {
+		Body string `json:"cleaned_body"`
+	}
+	validChirp := ValidChirp{
+		Body: filterDumbWords(params.Body),
+	}
+
+	chripParams := database.CreateChirpParams{
+		Body:   validChirp.Body,
+		UserID: params.UserID,
+	}
+
+	dbChirp, err := cfg.dbQueries.CreateChirp(r.Context(), chripParams)
+	if err != nil {
+		log.Printf("Error creating chirp: %s", err)
+		respondWithError(w, 500, fmt.Sprintf("Error: %s", err))
+		return
+	}
+
+	type ResponseChrip struct {
+		ID        uuid.UUID `json:"id"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Body      string    `json:"body"`
+		UserID    string    `json:"user_id"`
+	}
+
+	responseChrip := ResponseChrip{
+		ID:        dbChirp.ID,
+		CreatedAt: dbChirp.CreatedAt,
+		UpdatedAt: dbChirp.UpdatedAt,
+		Body:      dbChirp.Body,
+		UserID:    dbChirp.UserID.String(),
+	}
+
+	respondWithJSON(w, 201, responseChrip)
 }
 
 func (cfg *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {

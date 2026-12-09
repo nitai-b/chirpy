@@ -7,8 +7,8 @@ import (
 	"os"
 	"sync/atomic"
 	"time"
-	"uuid"
 
+	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 	"github.com/nitai-b/chirpy/internal/database"
 
