@@ -1,7 +1,9 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,6 +13,76 @@ import (
 	"github.com/google/uuid"
 	"github.com/nitai-b/chirpy/internal/database"
 )
+
+func (cfg *apiConfig) handlerGetChirp(w http.ResponseWriter, r *http.Request) {
+	chirpID := r.PathValue("chirpID")
+
+	chirpIDDB, err := uuid.Parse(chirpID)
+	if err != nil {
+		log.Printf("unrecognizable ID: %s", err)
+		respondWithError(w, 500, fmt.Sprintf("Error: %s", err))
+	}
+
+	chirp, err := cfg.dbQueries.GetChirp(r.Context(), chirpIDDB)
+	if errors.Is(err, sql.ErrNoRows) {
+		respondWithError(w, http.StatusNotFound, "Chirp not found")
+		return
+	}
+	if err != nil {
+		log.Printf("Error fetching chirp: %s", err)
+		respondWithError(w, 500, fmt.Sprintf("Error: %s", err))
+		return
+	}
+
+	type ChirpResponse struct {
+		ID        uuid.UUID `json:"id"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Body      string    `json:"body"`
+		UserID    string    `json:"user_id"`
+	}
+
+	chirpResponse := ChirpResponse{
+		ID:        chirp.ID,
+		CreatedAt: chirp.CreatedAt,
+		UpdatedAt: chirp.UpdatedAt,
+		Body:      chirp.Body,
+		UserID:    chirp.UserID.String(),
+	}
+
+	respondWithJSON(w, 200, chirpResponse)
+}
+
+func (cfg *apiConfig) handlerGetAllChirps(w http.ResponseWriter, r *http.Request) {
+	chrips, err := cfg.dbQueries.GetChirps(r.Context())
+	if err != nil {
+		log.Printf("Error fetching chirp: %s", err)
+		respondWithError(w, 500, fmt.Sprintf("Error: %s", err))
+		return
+	}
+
+	type ChirpResponse struct {
+		ID        uuid.UUID `json:"id"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Body      string    `json:"body"`
+		UserID    string    `json:"user_id"`
+	}
+
+	var chirpsResponse []ChirpResponse
+	for _, chrip := range chrips {
+		chirpResponse := ChirpResponse{
+			ID:        chrip.ID,
+			CreatedAt: chrip.CreatedAt,
+			UpdatedAt: chrip.UpdatedAt,
+			Body:      chrip.Body,
+			UserID:    chrip.UserID.String(),
+		}
+		chirpsResponse = append(chirpsResponse, chirpResponse)
+	}
+
+	respondWithJSON(w, 200, chirpsResponse)
+}
 
 func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
